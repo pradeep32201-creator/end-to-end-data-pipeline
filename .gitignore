@@ -1,0 +1,31 @@
+# Environment variables - NEVER commit this
+.env
+
+# Virtual environments
+.venv/
+venv/
+.venv_broken_20260429/
+*.venv*/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+
+# Data and logs (too large for GitHub)
+data/warehouse/
+data/raw/
+logs/
+
+# VS Code settings
+.vscode/
+
+# pytest cache
+.pytest_cache/
+
+# pytest cache folders
+pytest-cache-files-*/
+tests/pytest-cache-files-*/
+.pytest_cache/
+
+AGENTS.md
