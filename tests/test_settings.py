@@ -1,6 +1,38 @@
 """Tests for connection-setting helpers."""
 
+from pytest import MonkeyPatch
+
 from config import settings
+
+
+class _FakeConnection:
+    """Simple context manager that simulates a successful DB connection."""
+
+    def __enter__(self) -> "_FakeConnection":
+        """Return the fake connection instance."""
+        return self
+
+    def __exit__(self, exc_type: object, exc: object, traceback: object) -> None:
+        """Exit the fake connection context without suppressing exceptions."""
+
+    def execute(self, query: object) -> None:
+        """Pretend to execute a simple connectivity query."""
+
+
+class _RetryEngine:
+    """Engine stub that fails a fixed number of times before succeeding."""
+
+    def __init__(self, failures_before_success: int) -> None:
+        """Store the number of failed connection attempts to simulate."""
+        self.failures_before_success = failures_before_success
+        self.attempts = 0
+
+    def connect(self) -> _FakeConnection:
+        """Raise until the configured failure budget is exhausted."""
+        self.attempts += 1
+        if self.attempts <= self.failures_before_success:
+            raise OSError("[WinError 10013] Permission denied")
+        return _FakeConnection()
 
 
 def test_diagnose_connection_error_for_windows_socket_block() -> None:
@@ -20,3 +52,15 @@ def test_diagnose_connection_error_for_generic_failure() -> None:
     diagnosis = settings._diagnose_connection_error(error)
 
     assert diagnosis == "authentication failed"
+
+
+def test_single_connection_retries_transient_failures(monkeypatch: MonkeyPatch) -> None:
+    """Retry a transient database failure and return success on a later attempt."""
+    engine = _RetryEngine(failures_before_success=2)
+    monkeypatch.setattr(settings, "_get_connect_retries", lambda: 3)
+    monkeypatch.setattr(settings.time, "sleep", lambda _: None)
+
+    connected = settings._test_single_connection(engine, "Ecom")
+
+    assert connected is True
+    assert engine.attempts == 3

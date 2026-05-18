@@ -29,3 +29,7 @@ tests/pytest-cache-files-*/
 .pytest_cache/
 
 AGENTS.md
+
+# ─── OS Files ───────────────────────────────────────────
+.DS_Store
+Thumbs.db

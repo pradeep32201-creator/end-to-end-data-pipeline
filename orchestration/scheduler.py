@@ -26,11 +26,13 @@ def start_scheduler(interval_minutes: int) -> None:
     """Start a simple recurring scheduler for the ETL pipeline."""
     logger.info("Starting start_scheduler")
     try:
+        if interval_minutes <= 0:
+            raise ValueError(f"Scheduler interval must be positive, got {interval_minutes}")
         schedule.every(interval_minutes).minutes.do(run_scheduled_pipeline)
+        logger.info(f"Scheduler started with {interval_minutes}-minute interval")
         while True:
             schedule.run_pending()
             time.sleep(1)
-        logger.info("Finished start_scheduler")
     except Exception as e:
         logger.error(f"Error in start_scheduler: {e}")
         raise

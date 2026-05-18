@@ -4,6 +4,7 @@ from pathlib import Path
 import logging
 import os
 import sys
+import time
 
 from dotenv import load_dotenv
 from sqlalchemy import create_engine, text
@@ -16,6 +17,7 @@ WAREHOUSE_PATH = str(BASE_DIR / "data" / "warehouse" / "analytics.db")
 LOG_PATH = str(BASE_DIR / "logs" / "pipeline.log")
 BATCH_SIZE = 1000
 POSTGRES_CONNECT_TIMEOUT = 10
+POSTGRES_CONNECT_RETRIES = 3
 
 (BASE_DIR / "logs").mkdir(parents=True, exist_ok=True)
 load_dotenv(dotenv_path=ENV_PATH, override=True)
@@ -145,6 +147,19 @@ def _get_connect_timeout() -> int:
         return connect_timeout
     except Exception as e:
         logger.error(f"Error in _get_connect_timeout: {e}")
+        raise
+
+
+def _get_connect_retries() -> int:
+    """Return the configured PostgreSQL connection retry attempts."""
+    logger.info("Starting _get_connect_retries")
+    try:
+        retry_value = _get_env_value("POSTGRES_CONNECT_RETRIES", default=str(POSTGRES_CONNECT_RETRIES))
+        connect_retries = max(1, int(retry_value))
+        logger.info("Finished _get_connect_retries")
+        return connect_retries
+    except Exception as e:
+        logger.error(f"Error in _get_connect_retries: {e}")
         raise
 
 
@@ -298,16 +313,27 @@ def _test_single_connection(engine: Engine, label: str) -> bool:
     """Test a single database connection and print the result."""
     logger.info(f"Starting _test_single_connection for {label}")
     try:
-        with engine.connect() as connection:
-            connection.execute(text("SELECT 1"))
-        _print_status(f"\u2713 {label} DB connected")
-        logger.info(f"Finished _test_single_connection for {label}")
-        return True
+        connect_retries = _get_connect_retries()
+        for attempt_number in range(1, connect_retries + 1):
+            try:
+                with engine.connect() as connection:
+                    connection.execute(text("SELECT 1"))
+                _print_status(f"\u2713 {label} DB connected")
+                logger.info(f"Finished _test_single_connection for {label}")
+                return True
+            except Exception as e:
+                if attempt_number == connect_retries:
+                    failure_reason = _diagnose_connection_error(e)
+                    _print_status(f"\u2717 {label} DB failed: {failure_reason}")
+                    logger.error(f"Error in _test_single_connection: {e}")
+                    return False
+                logger.warning(
+                    f"{label} DB connection attempt {attempt_number} failed; retrying: {e}"
+                )
+                time.sleep(1)
     except Exception as e:
-        failure_reason = _diagnose_connection_error(e)
-        _print_status(f"\u2717 {label} DB failed: {failure_reason}")
         logger.error(f"Error in _test_single_connection: {e}")
-        return False
+        raise
 
 
 def test_connections() -> bool:

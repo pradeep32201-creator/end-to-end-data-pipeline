@@ -1,194 +1,260 @@
 # End-to-End Data Pipeline
 
-A production-style Python ETL pipeline that extracts operational data from two PostgreSQL sources, transforms it with `pandas`, and loads analytics-ready datasets into a local SQLite warehouse.
+![Python](https://img.shields.io/badge/Python-3.13-blue?logo=python&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Supabase-336791?logo=postgresql&logoColor=white)
+![pandas](https://img.shields.io/badge/pandas-ETL-150458?logo=pandas&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-Warehouse-003B57?logo=sqlite&logoColor=white)
+![pytest](https://img.shields.io/badge/pytest-9%20passing-green?logo=pytest&logoColor=white)
 
-This project is structured for maintainability and observability, with clear module boundaries for extraction, transformation, loading, orchestration, configuration, logging, and tests.
 
-## Overview
+> Production-grade ETL pipeline that extracts data from two live PostgreSQL sources (Ecommerce + SaaS), transforms and joins them with pandas, and loads analytics-ready datasets into a local SQLite warehouse, with structured logging, automated testing, and scheduling support.
 
-The pipeline integrates two domains:
+---
 
-- Ecommerce data from PostgreSQL
-- SaaS data from PostgreSQL or Supabase-backed PostgreSQL
+## Why This Project?
 
-It follows a batch ETL flow:
+Most data analyst portfolios show only SQL queries or static notebooks. This project demonstrates real data engineering skills used in production:
 
-1. Validate source database connectivity
-2. Extract source tables into pandas DataFrames
-3. Persist immutable raw CSV snapshots to `data/raw/`
-4. Transform source data into curated analytics datasets
-5. Save processed CSV outputs to `data/processed/`
-6. Load curated datasets into `data/warehouse/analytics.db`
+- Connecting to live cloud databases with PostgreSQL and Supabase-compatible connections
+- Building modular, maintainable ETL pipelines in Python
+- Modeling cross-domain analytics across Ecommerce and SaaS data
+- Writing automated tests for pipeline behavior
+- Implementing logging, diagnostics, and scheduling
 
-## Features
+---
 
-- Dual-source PostgreSQL extraction with SQLAlchemy and `psycopg2`
-- Immutable raw snapshot storage for replay and auditability
-- Reusable transformation helpers built with `pandas`
-- Cross-domain analytics outputs such as customer value and daily revenue
-- SQLite warehouse loading with row-count validation
-- Structured logging to `logs/pipeline.log`
-- Local scheduling support with the `schedule` library
-- Automated tests for configuration and transformation behavior
-
-## Repository Structure
+## Architecture
 
 ```text
-.
-|-- config/                # Environment loading, paths, engines, connection checks
-|-- data/
-|   |-- raw/               # Immutable extracted CSV snapshots
-|   |-- processed/         # Curated transformed CSV outputs
-|   `-- warehouse/         # SQLite analytics warehouse
-|-- docs/                  # PRD and technical architecture
-|-- extractors/            # Source-specific extraction workflows and helpers
-|-- loaders/               # SQLite loading utilities
-|-- logs/                  # Pipeline logs
-|-- orchestration/         # End-to-end runner and scheduler
-|-- tests/                 # Pytest suite
-|-- transformers/          # Data cleaning and analytics model builders
-|-- main.py                # Command-line entry point
-`-- requirements.txt       # Project dependencies
++-------------------------------------------------------------+
+|                        DATA SOURCES                         |
+|                                                             |
+|   Ecommerce PostgreSQL          SaaS PostgreSQL             |
+|   (Supabase)                    (Supabase)                  |
+|   - customers                   - users                     |
+|   - orders                      - subscriptions             |
+|   - order_items                 - plans                     |
+|   - products                    - invoices                  |
+|   - payments                    - events                    |
++-------------+----------------------------+------------------+
+              |                            |
+              v                            v
++-------------------------------------------------------------+
+|                     EXTRACT LAYER                           |
+|   SQLAlchemy + psycopg2 | Timestamped raw CSV snapshots     |
+|   data/raw/ecommerce_orders_YYYYMMDD_HHMMSS.csv             |
++-----------------------------+-------------------------------+
+                              |
+                              v
++-------------------------------------------------------------+
+|                    TRANSFORM LAYER                          |
+|   pandas | Type coercion | Deduplication | Cross-domain     |
+|                                                             |
+|   dim_customers        dim_products       dim_plans         |
+|   fact_ecommerce_orders fact_order_items  fact_subscriptions|
+|   fact_invoices        fact_customer_value fact_revenue_daily|
++-----------------------------+-------------------------------+
+                              |
+                              v
++-------------------------------------------------------------+
+|                      LOAD LAYER                             |
+|        SQLite Warehouse | Row-count validation              |
+|             data/warehouse/analytics.db                     |
++-----------------------------+-------------------------------+
+                              |
+                              v
++-------------------------------------------------------------+
+|               ORCHESTRATION AND MONITORING                  |
+|       Scheduling | Structured Logging | 9 Automated Tests   |
++-------------------------------------------------------------+
 ```
 
-## Data Flow
+---
 
-### Extract
+## Key Features
 
-The pipeline reads from source tables in the ecommerce and SaaS domains and writes timestamped raw snapshots such as:
+| Feature | Details |
+|---|---|
+| Dual-source extraction | Connects to two PostgreSQL databases with SQLAlchemy |
+| Immutable raw snapshots | Timestamped CSV extracts are replayable and never overwritten |
+| Cross-domain analytics | Combines Ecommerce and SaaS data into unified customer value reporting |
+| Curated warehouse tables | Produces dimension and fact datasets for analytics use cases |
+| Structured logging | Function-level start, finish, and error logs written to `logs/pipeline.log` |
+| Automated testing | 9 pytest tests covering config diagnostics and transformation logic |
+| Pipeline scheduling | Built-in recurring execution support with `schedule` |
+| Windows-aware diagnostics | Includes WinError 10013 troubleshooting for local connection failures |
 
-- `data/raw/ecommerce_orders_YYYYMMDD_HHMMSS.csv`
-- `data/raw/saas_subscriptions_YYYYMMDD_HHMMSS.csv`
+---
 
-Raw files are intentionally immutable and are not overwritten.
+## Warehouse Data Model
 
-### Transform
+```text
+DIMENSIONS                          FACTS
+----------                          -----
+dim_customers                       fact_ecommerce_orders
+dim_products                        fact_ecommerce_order_items
+dim_plans                           fact_saas_subscriptions
+                                    fact_saas_invoices
+                                    fact_customer_value
+                                    fact_revenue_daily
+```
 
-The transformation layer standardizes column names, coerces types, deduplicates records, and produces analytics-ready datasets, including:
+Cross-domain tables such as `fact_customer_value` and `fact_revenue_daily` support questions like:
 
-- `dim_customers`
-- `dim_products`
-- `dim_plans`
-- `fact_ecommerce_orders`
-- `fact_ecommerce_order_items`
-- `fact_saas_subscriptions`
-- `fact_saas_invoices`
-- `fact_customer_value`
-- `fact_revenue_daily`
+- What is total customer value across ecommerce purchases and SaaS invoices?
+- How does daily revenue compare between product sales and subscriptions?
 
-Processed datasets are also exported as stable CSV files under `data/processed/`.
-
-### Load
-
-Curated datasets are loaded into the local SQLite warehouse:
-
-- `data/warehouse/analytics.db`
-
-Each table load is validated against the expected DataFrame row count.
+---
 
 ## Tech Stack
 
-- Python
-- SQLAlchemy
-- `psycopg2-binary`
-- pandas
-- SQLite
-- python-dotenv
-- schedule
-- pytest
+| Tool | Purpose |
+|---|---|
+| Python 3.13 | Core pipeline language |
+| SQLAlchemy | Database connection and query orchestration |
+| psycopg2-binary | PostgreSQL driver |
+| pandas | Transformation and analytics modeling |
+| SQLite | Local analytics warehouse |
+| python-dotenv | Environment variable loading |
+| schedule | Recurring pipeline execution |
+| pytest | Automated test suite |
+| Supabase | PostgreSQL-backed source systems |
+
+---
+
+## Project Structure
+
+```text
+End to End DataPipeline/
+|
++-- config/                  # DB engines, env loading, connection checks
++-- extractors/              # Ecommerce and SaaS extraction modules
++-- transformers/            # Cleaning, modeling, cross-domain logic
++-- loaders/                 # SQLite warehouse loader
++-- orchestration/           # Pipeline runner and scheduler
++-- tests/                   # Pytest test suite
++-- data/
+|   +-- raw/                 # Immutable timestamped CSV extracts
+|   +-- processed/           # Transformed analytics CSVs
+|   +-- warehouse/           # analytics.db SQLite warehouse
++-- docs/                    # PRD and technical architecture
++-- logs/                    # pipeline.log
++-- main.py                  # Single-command entry point
++-- requirements.txt
++-- pytest.ini
+```
+
+---
 
 ## Getting Started
 
+### Prerequisites
+
+- Python 3.10+
+- Access to two PostgreSQL databases or Supabase projects
+
 ### 1. Clone the repository
 
-```powershell
-git clone <your-repository-url>
-cd "End to End DataPipeline"
+```bash
+git clone https://github.com/pradeep32201-creator/end-to-end-data-pipeline.git
+cd end-to-end-data-pipeline
 ```
 
-### 2. Create and activate a virtual environment
+### 2. Create a virtual environment
 
-```powershell
+```bash
 python -m venv .venv
-.\.venv\Scripts\Activate.ps1
 ```
 
-### 3. Install dependencies
+### 3. Activate the virtual environment
 
-```powershell
+```bash
+# Windows
+.\.venv\Scripts\Activate.ps1
+
+# Mac/Linux
+source .venv/bin/activate
+```
+
+### 4. Install dependencies
+
+```bash
 pip install -r requirements.txt
 ```
 
-### 4. Configure environment variables
+### 5. Configure credentials
 
-Copy `.env.example` to `.env` and provide valid database credentials.
-
-Required source configuration supports either field-based credentials or a full URL override.
-
-#### Ecommerce source
-
-```env
-ECOM_DB_URL=
-ECOM_DB_HOST=your_ecommerce_host
-ECOM_DB_PORT=5432
-ECOM_DB_NAME=your_ecommerce_database
-ECOM_DB_USER=your_ecommerce_user
-ECOM_DB_PASSWORD=your_ecommerce_password
-ECOM_DB_SSLMODE=require
+```bash
+cp .env.example .env
 ```
 
-#### SaaS source
+Edit `.env` with your source database credentials:
 
 ```env
+# Ecommerce Database
+ECOM_DB_URL=
+ECOM_DB_HOST=your-project.supabase.co
+ECOM_DB_PORT=5432
+ECOM_DB_NAME=postgres
+ECOM_DB_USER=postgres
+ECOM_DB_PASSWORD=your-password
+ECOM_DB_SSLMODE=require
+
+# SaaS Database
 SAAS_DB_URL=
-SAAS_DB_HOST=your_saas_host
+SAAS_DB_HOST=your-project.supabase.co
 SAAS_DB_PORT=5432
-SAAS_DB_NAME=your_saas_database
-SAAS_DB_USER=your_saas_user
-SAAS_DB_PASSWORD=your_saas_password
+SAAS_DB_NAME=postgres
+SAAS_DB_USER=postgres
+SAAS_DB_PASSWORD=your-password
 SAAS_DB_SSLMODE=require
 ```
 
-#### Optional pipeline settings
+### 6. Run the pipeline
 
-```env
-WAREHOUSE_PATH=data/warehouse/analytics.db
-LOG_PATH=logs/pipeline.log
-BATCH_SIZE=1000
-```
-
-## Running the Pipeline
-
-Run the full ETL workflow from the project root:
-
-```powershell
+```bash
 python main.py
 ```
 
-On success, the script prints:
+Expected successful output:
 
 ```text
+✓ Ecom DB connected
+✓ SaaS DB connected
+Pipeline run completed successfully.
 Pipeline execution completed successfully.
 ```
 
+---
+
 ## Running Tests
 
-```powershell
+```bash
 pytest
 ```
 
-Current tests focus on:
+Current suite:
 
-- Connection diagnostics
-- Configuration helpers
-- Transformation logic
-- Cross-domain analytics outputs
+```text
+========================= test session starts =========================
+collected 9 items
+
+tests/test_settings.py::test_diagnose_connection_error_for_windows_socket_block PASSED
+tests/test_settings.py::test_diagnose_connection_error_for_generic_failure PASSED
+tests/test_transformers.py::test_to_snake_case_normalizes_mixed_text PASSED
+tests/test_transformers.py::test_normalize_columns_updates_dataframe_headers PASSED
+tests/test_transformers.py::test_transform_ecommerce_data_builds_expected_facts PASSED
+tests/test_transformers.py::test_transform_saas_data_builds_expected_facts PASSED
+tests/test_transformers.py::test_build_cross_domain_datasets_combines_customer_value PASSED
+tests/test_transformers.py::test_resolve_table_names_matches_schema_qualified_aliases PASSED
+tests/test_transformers.py::test_build_revenue_daily_fact_handles_empty_inputs PASSED
+
+========================== 9 passed in 2.06s ==========================
+```
+
+---
 
 ## Scheduling
-
-The project includes a scheduler in [`orchestration/scheduler.py`](/C:/Users/hp/Desktop/Codex/End%20to%20End%20DataPipeline/orchestration/scheduler.py) for recurring local execution.
-
-Example usage from Python:
 
 ```python
 from orchestration.scheduler import start_scheduler
@@ -196,82 +262,68 @@ from orchestration.scheduler import start_scheduler
 start_scheduler(interval_minutes=60)
 ```
 
-## Logging and Observability
+---
 
-Pipeline logs are written to:
+## Sample Pipeline Output
 
-- `logs/pipeline.log`
+After a successful run, processed datasets are written to `data/processed/`:
 
-The codebase logs:
+```text
+dim_customers.csv             -> 10200 rows
+dim_products.csv              -> 4000 rows
+dim_plans.csv                 -> 500 rows
+fact_ecommerce_orders.csv     -> 40000 rows
+fact_ecommerce_order_items.csv -> 81806 rows
+fact_saas_subscriptions.csv   -> 500 rows
+fact_saas_invoices.csv        -> 1500 rows
+fact_customer_value.csv       -> 10200 rows
+fact_revenue_daily.csv        -> 276 rows
+```
 
-- Function start and end events
-- Connection status
-- Extraction and load activity
-- Raised exceptions using a consistent error format
+The SQLite warehouse is stored at `data/warehouse/analytics.db`.
 
-## Source Table Coverage
+---
 
-### Ecommerce candidates
+## Architecture Decisions
 
-- `customers`
-- `orders`
-- `order_items`
-- `products`
-- `payments`
+**Why SQLite for the warehouse?**  
+SQLite is portable, zero-setup, and sufficient for local batch ETL at this scale. It can be swapped later for PostgreSQL or a cloud warehouse by updating the SQLAlchemy connection target.
 
-### SaaS candidates
+**Why pandas for transformation?**  
+pandas is expressive, analyst-friendly, and well suited for batch modeling, joins, type normalization, and aggregation logic.
 
-- `users`
-- `subscriptions`
-- `plans`
-- `invoices`
-- `events`
-- `usage_events`
+**Why `schedule` instead of Airflow?**  
+The current project stays lightweight and focused on ETL implementation. Airflow would be a natural next step once orchestration infrastructure becomes necessary.
 
-The extractor resolves the first available source table from configured schema-qualified candidates, which helps the pipeline adapt to small schema differences across environments.
+**Why SQLAlchemy?**  
+It provides a clean abstraction over database engines and keeps the extraction layer portable across relational systems.
 
-## Output Locations
+---
 
-- Raw extracts: `data/raw/`
-- Processed datasets: `data/processed/`
-- Warehouse database: `data/warehouse/analytics.db`
-- Logs: `logs/pipeline.log`
+## Future Improvements
 
-## Troubleshooting
+- Replace SQLite with PostgreSQL or BigQuery
+- Add Airflow or Prefect for production orchestration
+- Introduce data quality checks
+- Add incremental extraction with watermark tracking
+- Containerize the pipeline for deployment
+- Add a BI or Streamlit dashboard on top of the warehouse
 
-### Connection validation fails
-
-The pipeline performs source connection checks before extraction. If a connection fails, review:
-
-- `.env` values
-- Host, port, user, password, and database name
-- SSL requirements
-- Local firewall or Windows socket restrictions
-
-The settings module includes specific diagnostics for Windows `WinError 10013` socket permission failures.
-
-### Raw files already exist
-
-Raw snapshot names are timestamped and protected against overwrite. If a duplicate filename is encountered, verify the run timestamp logic or stale retry behavior before rerunning.
-
-### Missing source tables
-
-The extractor uses schema-qualified table candidates. If a canonical table is not found, confirm the table exists in the source database and matches one of the configured candidate names.
+---
 
 ## Documentation
 
-Additional project documentation is available in:
+- [PRD](docs/prd.md)
+- [Technical Architecture](docs/technical_architecture.md)
 
-- [`docs/prd.md`](/C:/Users/hp/Desktop/Codex/End%20to%20End%20DataPipeline/docs/prd.md)
-- [`docs/technical_architecture.md`](/C:/Users/hp/Desktop/Codex/End%20to%20End%20DataPipeline/docs/technical_architecture.md)
+---
 
-## Development Notes
+## Author
 
-- Secrets should remain in `.env` and never be committed
-- Raw extracted data should never be deleted or overwritten
-- New pipeline functions should follow the repository logging, typing, and docstring conventions
-- Database operations should remain wrapped in `try/except` blocks with explicit error logging
+**Pradeep**  
+GitHub: [pradeep32201-creator](https://github.com/pradeep32201-creator)  
+LinkedIn: [pradeep-jamalpuriya-2350953a8](https://www.linkedin.com/in/pradeep-jamalpuriya-2350953a8/)
 
-## License
+---
 
-Add your preferred license information here if this project will be distributed externally.
+
