@@ -320,9 +320,10 @@ It provides a clean abstraction over database engines and keeps the extraction l
 
 ## Author
 
-**Pradeep**  
-GitHub: [pradeep32201-creator](https://github.com/pradeep32201-creator)  
-LinkedIn: [pradeep-jamalpuriya-2350953a8](https://www.linkedin.com/in/pradeep-jamalpuriya-2350953a8/)
+## 👤 Author
+
+**Pradeep**
+📍 Hisar, Haryana &nbsp;|&nbsp; 🔗 [GitHub](https://github.com/pradeep32201-creator) &nbsp;|&nbsp; 💼 [LinkedIn](https://www.linkedin.com/in/pradeep-2350953a8/)
 
 ---
 
