@@ -13,13 +13,7 @@
 
 ## Why This Project?
 
-Most data analyst portfolios show only SQL queries or static notebooks. This project demonstrates real data engineering skills used in production:
-
-- Connecting to live cloud databases with PostgreSQL and Supabase-compatible connections
-- Building modular, maintainable ETL pipelines in Python
-- Modeling cross-domain analytics across Ecommerce and SaaS data
-- Writing automated tests for pipeline behavior
-- Implementing logging, diagnostics, and scheduling
+This pipeline consolidates Ecommerce and SaaS data from two live PostgreSQL sources into a unified analytics warehouse — answering cross-domain questions like total customer value and daily revenue trends across both business lines.
 
 ---
 
@@ -82,7 +76,6 @@ Most data analyst portfolios show only SQL queries or static notebooks. This pro
 | Structured logging | Function-level start, finish, and error logs written to `logs/pipeline.log` |
 | Automated testing | 9 pytest tests covering config diagnostics and transformation logic |
 | Pipeline scheduling | Built-in recurring execution support with `schedule` |
-| Windows-aware diagnostics | Includes WinError 10013 troubleshooting for local connection failures |
 
 ---
 
@@ -317,8 +310,6 @@ It provides a clean abstraction over database engines and keeps the extraction l
 - [Technical Architecture](docs/technical_architecture.md)
 
 ---
-
-## Author
 
 ## 👤 Author
 
